@@ -20,6 +20,23 @@
     },
     "web": {
       "favicon": "./assets/favicon.png"
-    }
+    },
+    "plugins": [
+      "expo-sharing",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "JanVaani needs access to your photos to attach evidence to your civic complaint.",
+          "cameraPermission": "JanVaani needs camera access so you can capture live photos of civic issues."
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "JanVaani needs microphone access to record your civic grievance or RTI request."
+        }
+      ],
+      "expo-audio"
+    ]
   }
 }
