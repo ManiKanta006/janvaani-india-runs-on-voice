@@ -9,6 +9,7 @@ import {
   Pressable,
 } from 'react-native';
 import { CheckCircle, Globe, Sparkles, X } from 'lucide-react-native';
+import UsageGuideContent from './UsageGuideContent';
 import { COLORS, SIZES, SHADOWS } from '../theme/tokens';
 import { SupportedLanguageCode } from '../types';
 
@@ -155,6 +156,7 @@ export default function LanguageOnboardingModal({
             </TouchableOpacity>
           </ScrollView>
 
+          <UsageGuideContent />
           <TouchableOpacity
             style={styles.continueBtn}
             onPress={() => onSelectConfirm(selected)}

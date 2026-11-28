@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
-import { MapPin, Globe, Zap, ChevronDown } from 'lucide-react-native';
+import { MapPin, Globe, Zap, ChevronDown, HelpCircle } from 'lucide-react-native';
 import { COLORS, SIZES, SHADOWS } from '../theme/tokens';
 
 interface HeaderProps {
@@ -10,6 +10,7 @@ interface HeaderProps {
   location: string;
   onDemoPress: () => void;
   onLanguagePress: () => void;
+  onHelpPress: () => void;
 }
 
 export default function Header({
@@ -19,21 +20,32 @@ export default function Header({
   location,
   onDemoPress,
   onLanguagePress,
+  onHelpPress,
 }: HeaderProps) {
   const isRTI = intent === 'RTI';
 
   return (
     <View style={styles.container}>
-      {/* Title row */}
-      <View style={styles.titleRow}>
-        <View style={styles.titleLeft}>
+      {/* Header top row */}
+      <View style={styles.headerTop}>
+        <View style={styles.titleContainer}>
           <Text style={styles.title}>JanVaani</Text>
-          <Text style={styles.subtitle}>Voice-to-Civic Action</Text>
+          <Text style={styles.subtitle}>VOICE-TO-CIVIC ACTION</Text>
         </View>
-        <TouchableOpacity style={styles.demoBtn} onPress={onDemoPress} activeOpacity={0.7}>
-          <Zap size={14} color={COLORS.primary} />
-          <Text style={styles.demoBtnText}>Demo</Text>
-        </TouchableOpacity>
+        <View style={styles.actionGroup}>
+          <TouchableOpacity
+            style={styles.helpBtn}
+            onPress={onHelpPress}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            accessibilityLabel="Help"
+          >
+            <HelpCircle size={14} color={COLORS.primary} />
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.demoBtn} onPress={onDemoPress} activeOpacity={0.7}>
+            <Zap size={14} color={COLORS.primary} />
+            <Text style={styles.demoBtnText}>Demo</Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       {/* Badges row */}
@@ -50,7 +62,9 @@ export default function Header({
         </TouchableOpacity>
         <View style={styles.badge}>
           <MapPin size={12} color={COLORS.success} />
-          <Text style={styles.badgeText}>{location.length > 30 ? location.substring(0, 30) + '...' : location}</Text>
+          <Text style={styles.badgeText}>
+            {location.length > 30 ? location.substring(0, 30) + '...' : location}
+          </Text>
         </View>
       </View>
 
@@ -58,14 +72,18 @@ export default function Header({
       <View style={styles.switcher}>
         <TouchableOpacity
           style={[styles.switchBtn, !isRTI && styles.switchBtnActive]}
-          onPress={() => { if (isRTI) onToggleIntent(); }}
+          onPress={() => {
+            if (isRTI) onToggleIntent();
+          }}
           activeOpacity={0.7}
         >
           <Text style={[styles.switchText, !isRTI && styles.switchTextActive]}>Civic Grievance</Text>
         </TouchableOpacity>
         <TouchableOpacity
           style={[styles.switchBtn, isRTI && styles.switchBtnActiveRTI]}
-          onPress={() => { if (!isRTI) onToggleIntent(); }}
+          onPress={() => {
+            if (!isRTI) onToggleIntent();
+          }}
           activeOpacity={0.7}
         >
           <Text style={[styles.switchText, isRTI && styles.switchTextActive]}>RTI Section 6(1)</Text>
@@ -85,13 +103,13 @@ const styles = StyleSheet.create({
     borderBottomColor: COLORS.border,
     ...SHADOWS.sm,
   },
-  titleRow: {
+  headerTop: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     marginBottom: SIZES.sm,
   },
-  titleLeft: {},
+  titleContainer: { flex: 1, paddingRight: 8 },
   title: {
     fontSize: SIZES.font.xxl,
     fontWeight: '800',
@@ -105,6 +123,17 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     marginTop: 1,
   },
+  actionGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SIZES.sm,
+    flexShrink: 0,
+  },
+  helpBtn: {
+    backgroundColor: COLORS.surfaceAlt,
+    borderRadius: SIZES.radius.full,
+    padding: 6,
+  },
   demoBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -113,18 +142,13 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     borderRadius: SIZES.radius.full,
     gap: 4,
-    marginTop: 4,
   },
   demoBtnText: {
     fontSize: SIZES.font.sm,
     fontWeight: '600',
     color: COLORS.primary,
   },
-  badgeRow: {
-    flexDirection: 'row',
-    gap: SIZES.sm,
-    marginBottom: SIZES.sm,
-  },
+  badgeRow: { flexDirection: 'row', gap: SIZES.sm, marginBottom: SIZES.sm },
   badge: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -134,47 +158,13 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     borderRadius: SIZES.radius.full,
   },
-  badgeText: {
-    fontSize: SIZES.font.xs,
-    color: COLORS.textSecondary,
-    fontWeight: '500',
-  },
-  langBadge: {
-    backgroundColor: COLORS.primaryLight,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-  },
-  langBadgeText: {
-    color: COLORS.primary,
-    fontWeight: '600',
-  },
-  switcher: {
-    flexDirection: 'row',
-    backgroundColor: COLORS.surfaceAlt,
-    borderRadius: SIZES.radius.md,
-    padding: 3,
-  },
-  switchBtn: {
-    flex: 1,
-    paddingVertical: 8,
-    alignItems: 'center',
-    borderRadius: SIZES.radius.sm,
-  },
-  switchBtnActive: {
-    backgroundColor: COLORS.primary,
-    ...SHADOWS.sm,
-  },
-  switchBtnActiveRTI: {
-    backgroundColor: COLORS.rti,
-    ...SHADOWS.sm,
-  },
-  switchText: {
-    fontSize: SIZES.font.sm,
-    fontWeight: '600',
-    color: COLORS.textSecondary,
-  },
-  switchTextActive: {
-    color: '#FFFFFF',
-  },
+  badgeText: { fontSize: SIZES.font.xs, color: COLORS.textSecondary, fontWeight: '500' },
+  langBadge: { backgroundColor: COLORS.primaryLight, borderWidth: 1, borderColor: COLORS.border },
+  langBadgeText: { color: COLORS.primary, fontWeight: '600' },
+  switcher: { flexDirection: 'row', backgroundColor: COLORS.surfaceAlt, borderRadius: SIZES.radius.md, padding: 3 },
+  switchBtn: { flex: 1, paddingVertical: 8, alignItems: 'center', borderRadius: SIZES.radius.sm },
+  switchBtnActive: { backgroundColor: COLORS.primary, ...SHADOWS.sm },
+  switchBtnActiveRTI: { backgroundColor: COLORS.rti, ...SHADOWS.sm },
+  switchText: { fontSize: SIZES.font.sm, fontWeight: '600', color: COLORS.textSecondary },
+  switchTextActive: { color: '#FFFFFF' },
 });
-

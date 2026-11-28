@@ -55,6 +55,7 @@ import TranscriptCard from './src/components/TranscriptCard';
 import OutputPanel from './src/components/OutputPanel';
 import DemoDrawer from './src/components/DemoDrawer';
 import LanguageOnboardingModal from './src/components/LanguageOnboardingModal';
+import HelpModal from './src/components/HelpModal';
 
 const LANGUAGE_STORAGE_KEY = 'janvaani_preferred_language_v1';
 const VALID_LANGUAGE_CODES: SupportedLanguageCode[] = [
@@ -75,6 +76,7 @@ export default function App() {
   const [assistantMsg, setAssistantMsg] = useState(() => getNextQuestion(DEFAULT_STATE));
   const [panelExpanded, setPanelExpanded] = useState(false);
   const [demoVisible, setDemoVisible] = useState(false);
+  const [helpVisible, setHelpVisible] = useState(false);
   const [preferredLanguageCode, setPreferredLanguageCode] =
     useState<SupportedLanguageCode>('en-IN');
   const [languageModalVisible, setLanguageModalVisible] = useState(false);
@@ -647,7 +649,9 @@ export default function App() {
         location={state.gpsLocation}
         onDemoPress={() => setDemoVisible(true)}
         onLanguagePress={() => setLanguageModalVisible(true)}
+        onHelpPress={() => setHelpVisible(true)}
       />
+      <HelpModal visible={helpVisible} onClose={() => setHelpVisible(false)} />
 
       <KeyboardAvoidingView
         style={styles.body}
