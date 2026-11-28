@@ -393,6 +393,43 @@ export default function App() {
           : generateGrievanceLetterHtml(targetState);
 
       try {
+        if (Platform.OS === 'web') {
+          const webDoc = (globalThis as unknown as { document?: any }).document;
+          if (webDoc?.body) {
+            const iframe = webDoc.createElement('iframe');
+            iframe.style.position = 'fixed';
+            iframe.style.right = '0';
+            iframe.style.bottom = '0';
+            iframe.style.width = '0';
+            iframe.style.height = '0';
+            iframe.style.border = '0';
+            webDoc.body.appendChild(iframe);
+
+            const frameDoc = iframe.contentDocument || iframe.contentWindow?.document;
+            if (frameDoc) {
+              frameDoc.open();
+              frameDoc.write(html);
+              frameDoc.close();
+              setTimeout(() => {
+                iframe.contentWindow?.focus();
+                iframe.contentWindow?.print();
+                setTimeout(() => {
+                  iframe.remove?.();
+                }, 1000);
+              }, 150);
+            } else {
+              iframe.remove?.();
+            }
+
+            const confirmMsg =
+              targetState.intent === 'RTI'
+                ? 'Your RTI application PDF is ready to save or print.'
+                : 'Your grievance letter PDF is ready to save or print.';
+            void speakMessage(confirmMsg, targetState.detectedLanguageCode || 'en-IN');
+            return;
+          }
+        }
+
         const { uri } = await Print.printToFileAsync({ html, base64: false });
 
         const isAvailable = await Sharing.isAvailableAsync();
