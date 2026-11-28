@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
-import { MapPin, Globe, Zap, ChevronDown, HelpCircle, Settings } from 'lucide-react-native';
+import { MapPin, Globe, Zap, ChevronDown, HelpCircle, Settings, Pencil } from 'lucide-react-native';
 import { COLORS, SIZES, SHADOWS } from '../theme/tokens';
 
 interface HeaderProps {
@@ -10,6 +10,7 @@ interface HeaderProps {
   location: string;
   onDemoPress: () => void;
   onLanguagePress: () => void;
+  onLocationPress: () => void;
   onHelpPress: () => void;
   onSettingsPress: () => void;
 }
@@ -21,6 +22,7 @@ export default function Header({
   location,
   onDemoPress,
   onLanguagePress,
+  onLocationPress,
   onHelpPress,
   onSettingsPress,
 }: HeaderProps) {
@@ -75,12 +77,18 @@ export default function Header({
           <Text style={[styles.badgeText, styles.langBadgeText]}>{language}</Text>
           <ChevronDown size={12} color={COLORS.primary} />
         </TouchableOpacity>
-        <View style={styles.badge}>
+        <TouchableOpacity
+          style={styles.badge}
+          onPress={onLocationPress}
+          activeOpacity={0.7}
+          accessibilityLabel="Pick location on map"
+        >
           <MapPin size={12} color={COLORS.success} />
           <Text style={styles.badgeText}>
-            {location.length > 30 ? location.substring(0, 30) + '...' : location}
+            {location.length > 28 ? location.substring(0, 28) + '...' : location}
           </Text>
-        </View>
+          <Pencil size={10} color={COLORS.textSecondary} />
+        </TouchableOpacity>
       </View>
 
       {/* Mode Switcher */}

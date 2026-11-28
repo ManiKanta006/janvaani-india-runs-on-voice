@@ -62,6 +62,7 @@ import OutputPanel from './src/components/OutputPanel';
 import DemoDrawer from './src/components/DemoDrawer';
 import LanguageOnboardingModal from './src/components/LanguageOnboardingModal';
 import HelpModal from './src/components/HelpModal';
+import LocationPickerModal, { Coords } from './src/components/LocationPickerModal';
 
 const LANGUAGE_STORAGE_KEY = 'janvaani_preferred_language_v1';
 const TALKBACK_STORAGE_KEY = '@janvaani_talkback_enabled';
@@ -108,6 +109,8 @@ export default function App() {
   const [isProcessing, setIsProcessing] = useState(false);
   const [settingsVisible, setSettingsVisible] = useState(false);
   const [talkBackEnabled, setTalkBackEnabled] = useState<boolean>(true);
+  const [currentCoords, setCurrentCoords] = useState<Coords | null>(null);
+  const [locationPickerVisible, setLocationPickerVisible] = useState(false);
   const [assistantMsg, setAssistantMsg] = useState<string>(getNextQuestion(DEFAULT_STATE));
   const [panelExpanded, setPanelExpanded] = useState(false);
   const [demoVisible, setDemoVisible] = useState(false);
@@ -152,6 +155,10 @@ export default function App() {
         if (status === 'granted') {
           const loc = await Location.getCurrentPositionAsync({
             accuracy: Location.Accuracy.Balanced,
+          });
+          setCurrentCoords({
+            latitude: loc.coords.latitude,
+            longitude: loc.coords.longitude,
           });
           const geo = await Location.reverseGeocodeAsync({
             latitude: loc.coords.latitude,
@@ -710,6 +717,28 @@ export default function App() {
     });
   }, [preferredLanguageCode, speakMessage]);
 
+  // ─── Update Legal Draft fields manually ────────────────────────
+  const handleUpdateDraftFields = useCallback((updates: Partial<JanVaaniState>) => {
+    setState((prev) => {
+      const next: JanVaaniState = { ...prev, ...updates };
+      next.missingFields = computeMissing(next);
+      next.confidenceScore = computeConfidence(next);
+      stateRef.current = next;
+      return next;
+    });
+  }, []);
+
+  // ─── Confirm dropped pin location ─────────────────────────────
+  const handleConfirmLocation = useCallback((address: string, coords: Coords) => {
+    setCurrentCoords(coords);
+    setLocationPickerVisible(false);
+    setState((prev) => {
+      const updated = { ...prev, gpsLocation: address };
+      stateRef.current = updated;
+      return updated;
+    });
+  }, []);
+
   // ─── New Complaint (clear/reset current draft) ─────────────────
   const handleNewComplaint = useCallback(() => {
     try {
@@ -790,6 +819,7 @@ export default function App() {
         location={state.gpsLocation}
         onDemoPress={() => setDemoVisible(true)}
         onLanguagePress={() => setLanguageModalVisible(true)}
+        onLocationPress={() => setLocationPickerVisible(true)}
         onHelpPress={() => setHelpVisible(true)}
         onSettingsPress={() => setSettingsVisible(true)}
       />
@@ -894,6 +924,7 @@ export default function App() {
           onExportPdf={() => void handleExportPdf()}
           expanded={panelExpanded}
           onToggleExpand={() => setPanelExpanded(!panelExpanded)}
+          onUpdateDraft={handleUpdateDraftFields}
         />
       </KeyboardAvoidingView>
 
@@ -912,6 +943,16 @@ export default function App() {
         allowDismiss={hasSavedLanguage}
         onSelectConfirm={(code) => void handleLanguageConfirm(code)}
         onClose={() => setLanguageModalVisible(false)}
+      />
+
+      {/* Drop-Pin Location Picker Modal */}
+      <LocationPickerModal
+        key={locationPickerVisible ? 'open' : 'closed'}
+        visible={locationPickerVisible}
+        initialCoords={currentCoords}
+        initialAddress={state.gpsLocation}
+        onConfirm={handleConfirmLocation}
+        onClose={() => setLocationPickerVisible(false)}
       />
     </View>
   );

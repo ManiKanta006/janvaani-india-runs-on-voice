@@ -1,6 +1,15 @@
 import React, { useState } from 'react';
-import { View, Text, TouchableOpacity, ScrollView, StyleSheet, Platform, Image } from 'react-native';
-import { FileText, ClipboardList, Download, CheckCircle } from 'lucide-react-native';
+import {
+  View,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  ScrollView,
+  StyleSheet,
+  Platform,
+  Image,
+} from 'react-native';
+import { FileText, ClipboardList, Download, CheckCircle, Pencil, Check } from 'lucide-react-native';
 import { COLORS, SIZES, SHADOWS } from '../theme/tokens';
 import { JanVaaniState } from '../types';
 import { generateDraftPreview } from '../engine/pdfGenerator';
@@ -10,12 +19,27 @@ interface OutputPanelProps {
   onExportPdf: () => void;
   expanded: boolean;
   onToggleExpand: () => void;
+  onUpdateDraft?: (updates: Partial<JanVaaniState>) => void;
 }
 
-export default function OutputPanel({ state, onExportPdf, expanded, onToggleExpand }: OutputPanelProps) {
+export default function OutputPanel({
+  state,
+  onExportPdf,
+  expanded,
+  onToggleExpand,
+  onUpdateDraft,
+}: OutputPanelProps) {
   const [activeTab, setActiveTab] = useState<'draft' | 'portal'>('draft');
+  const [isEditingDraft, setIsEditingDraft] = useState(false);
   const isRTI = state.intent === 'RTI';
   const draft = generateDraftPreview(state);
+
+  const handleToggleEdit = () => {
+    if (!isEditingDraft && !expanded) {
+      onToggleExpand();
+    }
+    setIsEditingDraft((prev) => !prev);
+  };
 
   return (
     <View style={[styles.container, expanded && styles.containerExpanded]}>
@@ -54,6 +78,7 @@ export default function OutputPanel({ state, onExportPdf, expanded, onToggleExpa
         style={styles.content}
         contentContainerStyle={styles.contentInner}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
       >
         {activeTab === 'draft' ? (
           <View>
@@ -61,11 +86,44 @@ export default function OutputPanel({ state, onExportPdf, expanded, onToggleExpa
               <Text style={[styles.draftTitle, isRTI && styles.draftTitleRTI]}>
                 {isRTI ? '📄 RTI Application — Section 6(1)' : '📋 Formal Civic Grievance'}
               </Text>
-              <View style={styles.confidenceBadge}>
-                <Text style={styles.confidenceText}>{state.confidenceScore}% Complete</Text>
+              <View style={styles.draftHeaderActions}>
+                <View style={styles.confidenceBadge}>
+                  <Text style={styles.confidenceText}>{state.confidenceScore}% Complete</Text>
+                </View>
+                {onUpdateDraft && (
+                  <TouchableOpacity
+                    style={[styles.editDraftBtn, isEditingDraft && styles.editDraftBtnActive]}
+                    onPress={handleToggleEdit}
+                    activeOpacity={0.75}
+                    accessibilityLabel={isEditingDraft ? 'Done editing draft' : 'Edit legal draft'}
+                  >
+                    {isEditingDraft ? (
+                      <Check size={12} color="#FFFFFF" />
+                    ) : (
+                      <Pencil size={12} color={COLORS.primary} />
+                    )}
+                    <Text
+                      style={[
+                        styles.editDraftBtnText,
+                        isEditingDraft && styles.editDraftBtnTextActive,
+                      ]}
+                    >
+                      {isEditingDraft ? 'Done' : 'Edit'}
+                    </Text>
+                  </TouchableOpacity>
+                )}
               </View>
             </View>
-            <Text style={styles.draftBody}>{draft}</Text>
+            {isEditingDraft && onUpdateDraft ? (
+              <DraftEditor
+                state={state}
+                isRTI={isRTI}
+                onUpdateDraft={onUpdateDraft}
+                onDone={() => setIsEditingDraft(false)}
+              />
+            ) : (
+              <Text style={styles.draftBody}>{draft}</Text>
+            )}
           </View>
         ) : (
           <PortalPreview state={state} />
@@ -76,6 +134,116 @@ export default function OutputPanel({ state, onExportPdf, expanded, onToggleExpa
       <TouchableOpacity style={[styles.exportBtn, isRTI && styles.exportBtnRTI]} onPress={onExportPdf} activeOpacity={0.8}>
         <Download size={18} color="#FFFFFF" />
         <Text style={styles.exportBtnText}>Auto-Fill & Export PDF</Text>
+      </TouchableOpacity>
+    </View>
+  );
+}
+
+// ─── Editable Legal Draft Form ──────────────────────────────────
+function DraftEditor({
+  state,
+  isRTI,
+  onUpdateDraft,
+  onDone,
+}: {
+  state: JanVaaniState;
+  isRTI: boolean;
+  onUpdateDraft: (updates: Partial<JanVaaniState>) => void;
+  onDone: () => void;
+}) {
+  return (
+    <View style={styles.editorContainer}>
+      <View style={styles.editorField}>
+        <Text style={styles.fieldLabel}>{isRTI ? 'Applicant Name' : 'Citizen Name'}</Text>
+        <TextInput
+          style={styles.editorInput}
+          value={state.citizenName ?? ''}
+          onChangeText={(val) => onUpdateDraft({ citizenName: val || null })}
+          placeholder="Enter full name"
+          placeholderTextColor={COLORS.textMuted}
+        />
+      </View>
+
+      <View style={styles.editorField}>
+        <Text style={styles.fieldLabel}>Department</Text>
+        <TextInput
+          style={styles.editorInput}
+          value={state.department ?? ''}
+          onChangeText={(val) => onUpdateDraft({ department: val || null })}
+          placeholder="e.g., Roads & Pothole Repair Wing"
+          placeholderTextColor={COLORS.textMuted}
+        />
+      </View>
+
+      <View style={styles.editorField}>
+        <Text style={styles.fieldLabel}>Issue Category</Text>
+        <TextInput
+          style={styles.editorInput}
+          value={state.category ?? ''}
+          onChangeText={(val) => onUpdateDraft({ category: val || null })}
+          placeholder="e.g., Damaged Road / Pothole"
+          placeholderTextColor={COLORS.textMuted}
+        />
+      </View>
+
+      <View style={styles.editorField}>
+        <Text style={styles.fieldLabel}>Landmark</Text>
+        <TextInput
+          style={styles.editorInput}
+          value={state.landmark ?? ''}
+          onChangeText={(val) => onUpdateDraft({ landmark: val || null })}
+          placeholder="e.g., Near City Center Mall"
+          placeholderTextColor={COLORS.textMuted}
+        />
+      </View>
+
+      <View style={styles.editorRow}>
+        <View style={[styles.editorField, styles.editorCol]}>
+          <Text style={styles.fieldLabel}>Duration</Text>
+          <TextInput
+            style={styles.editorInput}
+            value={state.duration ?? ''}
+            onChangeText={(val) => onUpdateDraft({ duration: val || null })}
+            placeholder="e.g., 3 weeks"
+            placeholderTextColor={COLORS.textMuted}
+          />
+        </View>
+        <View style={[styles.editorField, styles.editorCol]}>
+          <Text style={styles.fieldLabel}>Ref / Pole No.</Text>
+          <TextInput
+            style={styles.editorInput}
+            value={state.poleOrRefNumber ?? ''}
+            onChangeText={(val) => onUpdateDraft({ poleOrRefNumber: val || null })}
+            placeholder="Optional"
+            placeholderTextColor={COLORS.textMuted}
+          />
+        </View>
+      </View>
+
+      <View style={styles.editorField}>
+        <Text style={styles.fieldLabel}>
+          {isRTI ? 'Information Sought / Description' : 'Formal Description'}
+        </Text>
+        <TextInput
+          style={[styles.editorInput, styles.editorTextArea]}
+          value={state.formalDescription || state.cleanedTranscript || ''}
+          onChangeText={(val) =>
+            onUpdateDraft({ formalDescription: val, cleanedTranscript: val })
+          }
+          placeholder="Describe the issue or RTI request..."
+          placeholderTextColor={COLORS.textMuted}
+          multiline
+          textAlignVertical="top"
+        />
+      </View>
+
+      <TouchableOpacity
+        style={[styles.saveDraftBtn, isRTI && styles.saveDraftBtnRTI]}
+        onPress={onDone}
+        activeOpacity={0.8}
+      >
+        <Check size={15} color="#FFFFFF" />
+        <Text style={styles.saveDraftBtnText}>Save & Preview Draft</Text>
       </TouchableOpacity>
     </View>
   );
@@ -228,15 +396,90 @@ const styles = StyleSheet.create({
     paddingBottom: SIZES.sm,
     borderBottomWidth: 1,
     borderBottomColor: COLORS.borderLight,
+    gap: 8,
   },
   draftHeaderRTI: {},
   draftTitle: {
+    flex: 1,
     fontSize: SIZES.font.md,
     fontWeight: '700',
     color: COLORS.primary,
   },
   draftTitleRTI: {
     color: COLORS.rti,
+  },
+  draftHeaderActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  editDraftBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: COLORS.primaryLight,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: SIZES.radius.full,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  editDraftBtnActive: {
+    backgroundColor: COLORS.primary,
+    borderColor: COLORS.primary,
+  },
+  editDraftBtnText: {
+    fontSize: SIZES.font.xs,
+    fontWeight: '700',
+    color: COLORS.primary,
+  },
+  editDraftBtnTextActive: {
+    color: '#FFFFFF',
+  },
+  editorContainer: {
+    gap: SIZES.sm,
+  },
+  editorField: {
+    marginBottom: 4,
+  },
+  editorRow: {
+    flexDirection: 'row',
+    gap: SIZES.sm,
+  },
+  editorCol: {
+    flex: 1,
+  },
+  editorInput: {
+    backgroundColor: COLORS.surfaceAlt,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: SIZES.radius.sm,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    fontSize: SIZES.font.sm,
+    color: COLORS.text,
+  },
+  editorTextArea: {
+    minHeight: 92,
+    lineHeight: 20,
+  },
+  saveDraftBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: COLORS.primary,
+    paddingVertical: 10,
+    borderRadius: SIZES.radius.full,
+    marginTop: 4,
+  },
+  saveDraftBtnRTI: {
+    backgroundColor: COLORS.rti,
+  },
+  saveDraftBtnText: {
+    color: '#FFFFFF',
+    fontSize: SIZES.font.sm,
+    fontWeight: '700',
   },
   confidenceBadge: {
     backgroundColor: COLORS.successLight,
