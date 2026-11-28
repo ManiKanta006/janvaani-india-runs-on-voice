@@ -9,6 +9,7 @@ import {
   Alert,
   Platform,
   KeyboardAvoidingView,
+  useWindowDimensions,
 } from 'react-native';
 import { Camera, Image as ImageIcon, X } from 'lucide-react-native';
 import { StatusBar } from 'expo-status-bar';
@@ -152,30 +153,78 @@ export default function App() {
     (async () => {
       try {
         const { status } = await Location.requestForegroundPermissionsAsync();
-        if (status === 'granted') {
-          const loc = await Location.getCurrentPositionAsync({
-            accuracy: Location.Accuracy.Balanced,
-          });
-          setCurrentCoords({
-            latitude: loc.coords.latitude,
-            longitude: loc.coords.longitude,
-          });
-          const geo = await Location.reverseGeocodeAsync({
-            latitude: loc.coords.latitude,
-            longitude: loc.coords.longitude,
-          });
+        if (status !== 'granted') {
+          setState((prev) => ({
+            ...prev,
+            gpsLocation: prev.gpsLocation.startsWith('Detecting')
+              ? 'Tap to set location'
+              : prev.gpsLocation,
+          }));
+          return;
+        }
+
+        const loc = await Location.getCurrentPositionAsync({
+          accuracy: Location.Accuracy.Balanced,
+        });
+        const coords = {
+          latitude: loc.coords.latitude,
+          longitude: loc.coords.longitude,
+        };
+        setCurrentCoords(coords);
+
+        let locationStr = '';
+        try {
+          const geo = await Location.reverseGeocodeAsync(coords);
           if (geo.length > 0) {
             const g = geo[0];
-            const locationStr = [g.name, g.district, g.city || g.region]
+            locationStr = [g.name, g.district, g.city || g.region]
               .filter(Boolean)
               .join(', ');
-            if (locationStr) {
-              setState((prev) => ({ ...prev, gpsLocation: locationStr }));
+          }
+        } catch {
+          // Fall back to Nominatim reverse geocode (especially on Web)
+        }
+
+        if (!locationStr) {
+          try {
+            const res = await fetch(
+              `https://nominatim.openstreetmap.org/reverse?format=json&lat=${coords.latitude}&lon=${coords.longitude}`
+            );
+            if (res.ok) {
+              const data = (await res.json()) as {
+                address?: {
+                  suburb?: string;
+                  neighbourhood?: string;
+                  road?: string;
+                  city?: string;
+                  town?: string;
+                  state_district?: string;
+                };
+                display_name?: string;
+              };
+              const a = data.address;
+              const shortAddr = a
+                ? [a.road, a.neighbourhood || a.suburb, a.city || a.town || a.state_district]
+                    .filter(Boolean)
+                    .join(', ')
+                : '';
+              locationStr = shortAddr || data.display_name || '';
             }
+          } catch {
+            // Fall back to coordinates below
           }
         }
+
+        const resolved =
+          locationStr || `${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)}`;
+        setState((prev) => ({ ...prev, gpsLocation: resolved }));
       } catch {
-        // Silently fall back to default location
+        setState((prev) => ({
+          ...prev,
+          gpsLocation: prev.gpsLocation.startsWith('Detecting')
+            ? 'Tap to set location'
+            : prev.gpsLocation,
+        }));
       }
     })();
   }, []);
@@ -844,7 +893,100 @@ export default function App() {
     [state.gpsLocation, processTranscript]
   );
 
+  const { width } = useWindowDimensions();
+  const isDesktopWeb = Platform.OS === 'web' && width >= 900;
+
   // ─── Render ───────────────────────────────────────────────────
+  const mainScrollContent = (
+    <ScrollView
+      ref={scrollRef as any}
+      style={styles.scrollArea}
+      contentContainerStyle={styles.scrollContent}
+      showsVerticalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled"
+    >
+      {/* Assistant Bubble */}
+      <AssistantBubble
+        text={assistantMsg}
+        onReplay={() =>
+          speakMessage(
+            lastTtsRef.current.text || assistantMsg,
+            lastTtsRef.current.languageCode || state.detectedLanguageCode || 'en-IN'
+          )
+        }
+        intent={state.intent}
+      />
+
+      {/* Mic Button */}
+      <MicButton
+        isListening={isListening}
+        isProcessing={isProcessing}
+        onPress={() => void handleMicPress()}
+      />
+
+      {/* Wispr Flow Input */}
+      <WisprInput
+        value={inputText}
+        onChangeText={setInputText}
+        onSend={() => handleSubmit(inputText)}
+      />
+
+      {/* Photo Evidence Controls */}
+      <View style={styles.photoBar}>
+        <TouchableOpacity
+          style={styles.captureBtn}
+          onPress={() => void handleCapturePhoto()}
+          activeOpacity={0.75}
+        >
+          <Camera size={15} color={COLORS.primary} />
+          <Text style={styles.captureBtnText}>Capture Photo</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={styles.galleryBtn}
+          onPress={() => void handleAttachPhoto()}
+          activeOpacity={0.75}
+          accessibilityLabel="Attach photo from gallery"
+        >
+          <ImageIcon size={16} color={COLORS.textSecondary} />
+        </TouchableOpacity>
+
+        {state.photoUri && (
+          <View style={styles.photoBadge}>
+            <Image source={{ uri: state.photoUri }} style={styles.photoThumb} />
+            <Text style={styles.photoBadgeText}>Photo Attached</Text>
+            <TouchableOpacity
+              style={styles.removePhotoBtn}
+              onPress={handleRemovePhoto}
+              hitSlop={8}
+              accessibilityLabel="Remove attached photo"
+            >
+              <X size={13} color={COLORS.textSecondary} />
+            </TouchableOpacity>
+          </View>
+        )}
+      </View>
+
+      {/* Transcript Card */}
+      <TranscriptCard
+        rawText={state.rawTranscript}
+        cleanedText={state.cleanedTranscript}
+        corrections={state.highlightedCorrections}
+        onReset={handleNewComplaint}
+      />
+    </ScrollView>
+  );
+
+  const outputPanel = (
+    <OutputPanel
+      state={state}
+      onExportPdf={() => void handleExportPdf()}
+      expanded={isDesktopWeb ? true : panelExpanded}
+      onToggleExpand={() => setPanelExpanded(!panelExpanded)}
+      onUpdateDraft={handleUpdateDraftFields}
+      isDesktop={isDesktopWeb}
+    />
+  );
+
   return (
     <View style={styles.root}>
       <StatusBar style="dark" />
@@ -873,97 +1015,21 @@ export default function App() {
         }}
       />
 
-      <KeyboardAvoidingView
-        style={styles.body}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        keyboardVerticalOffset={0}
-      >
-        <ScrollView
-          ref={scrollRef as any}
-          style={styles.scrollArea}
-          contentContainerStyle={styles.scrollContent}
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
+      {isDesktopWeb ? (
+        <View style={styles.desktopWorkspace}>
+          <View style={styles.desktopLeftCol}>{mainScrollContent}</View>
+          <View style={styles.desktopRightCol}>{outputPanel}</View>
+        </View>
+      ) : (
+        <KeyboardAvoidingView
+          style={styles.body}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          keyboardVerticalOffset={0}
         >
-          {/* Assistant Bubble */}
-          <AssistantBubble
-            text={assistantMsg}
-            onReplay={() =>
-              speakMessage(
-                lastTtsRef.current.text || assistantMsg,
-                lastTtsRef.current.languageCode || state.detectedLanguageCode || 'en-IN'
-              )
-            }
-            intent={state.intent}
-          />
-
-          {/* Mic Button */}
-          <MicButton
-            isListening={isListening}
-            isProcessing={isProcessing}
-            onPress={() => void handleMicPress()}
-          />
-
-          {/* Wispr Flow Input */}
-          <WisprInput
-            value={inputText}
-            onChangeText={setInputText}
-            onSend={() => handleSubmit(inputText)}
-          />
-
-          {/* Photo Evidence Controls */}
-          <View style={styles.photoBar}>
-            <TouchableOpacity
-              style={styles.captureBtn}
-              onPress={() => void handleCapturePhoto()}
-              activeOpacity={0.75}
-            >
-              <Camera size={15} color={COLORS.primary} />
-              <Text style={styles.captureBtnText}>Capture Photo</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.galleryBtn}
-              onPress={() => void handleAttachPhoto()}
-              activeOpacity={0.75}
-              accessibilityLabel="Attach photo from gallery"
-            >
-              <ImageIcon size={16} color={COLORS.textSecondary} />
-            </TouchableOpacity>
-
-            {state.photoUri && (
-              <View style={styles.photoBadge}>
-                <Image source={{ uri: state.photoUri }} style={styles.photoThumb} />
-                <Text style={styles.photoBadgeText}>Photo Attached</Text>
-                <TouchableOpacity
-                  style={styles.removePhotoBtn}
-                  onPress={handleRemovePhoto}
-                  hitSlop={8}
-                  accessibilityLabel="Remove attached photo"
-                >
-                  <X size={13} color={COLORS.textSecondary} />
-                </TouchableOpacity>
-              </View>
-            )}
-          </View>
-
-          {/* Transcript Card */}
-          <TranscriptCard
-            rawText={state.rawTranscript}
-            cleanedText={state.cleanedTranscript}
-            corrections={state.highlightedCorrections}
-            onReset={handleNewComplaint}
-          />
-        </ScrollView>
-
-        {/* Output Panel */}
-        <OutputPanel
-          state={state}
-          onExportPdf={() => void handleExportPdf()}
-          expanded={panelExpanded}
-          onToggleExpand={() => setPanelExpanded(!panelExpanded)}
-          onUpdateDraft={handleUpdateDraftFields}
-        />
-      </KeyboardAvoidingView>
+          {mainScrollContent}
+          {outputPanel}
+        </KeyboardAvoidingView>
+      )}
 
       {/* Demo Drawer */}
       <DemoDrawer
@@ -1002,6 +1068,23 @@ const styles = StyleSheet.create({
   },
   body: {
     flex: 1,
+  },
+  desktopWorkspace: {
+    flex: 1,
+    flexDirection: 'row',
+    width: '100%',
+    maxWidth: 1360,
+    alignSelf: 'center',
+    padding: 16,
+    gap: 16,
+  },
+  desktopLeftCol: {
+    flex: 1.05,
+    minWidth: 0,
+  },
+  desktopRightCol: {
+    flex: 1.15,
+    minWidth: 0,
   },
   scrollArea: {
     flex: 1,

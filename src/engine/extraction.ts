@@ -223,7 +223,19 @@ export function computeConfidence(state: JanVaaniState): number {
   const fields: (keyof JanVaaniState)[] = ['citizenName', 'department', 'category', 'landmark', 'duration', 'gpsLocation'];
   let filled = 0;
   for (const f of fields) {
-    if (state[f]) filled++;
+    const val = state[f];
+    if (f === 'gpsLocation') {
+      if (
+        typeof val === 'string' &&
+        val.trim().length > 0 &&
+        !val.startsWith('Detecting') &&
+        !val.startsWith('Tap to')
+      ) {
+        filled++;
+      }
+    } else if (val) {
+      filled++;
+    }
   }
   return Math.round((filled / fields.length) * 100);
 }

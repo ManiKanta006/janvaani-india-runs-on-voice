@@ -20,6 +20,7 @@ interface OutputPanelProps {
   expanded: boolean;
   onToggleExpand: () => void;
   onUpdateDraft?: (updates: Partial<JanVaaniState>) => void;
+  isDesktop?: boolean;
 }
 
 export default function OutputPanel({
@@ -28,6 +29,7 @@ export default function OutputPanel({
   expanded,
   onToggleExpand,
   onUpdateDraft,
+  isDesktop = false,
 }: OutputPanelProps) {
   const [activeTab, setActiveTab] = useState<'draft' | 'portal'>('draft');
   const [isEditingDraft, setIsEditingDraft] = useState(false);
@@ -42,14 +44,22 @@ export default function OutputPanel({
   };
 
   return (
-    <View style={[styles.container, expanded && styles.containerExpanded]}>
+    <View
+      style={[
+        styles.container,
+        expanded && styles.containerExpanded,
+        isDesktop && styles.containerDesktop,
+      ]}
+    >
       {/* Drag handle */}
-      <TouchableOpacity style={styles.handle} onPress={onToggleExpand} activeOpacity={0.6}>
-        <View style={styles.handleBar} />
-        <Text style={styles.handleLabel}>
-          {expanded ? 'Collapse' : 'View Draft & Portal Preview'}
-        </Text>
-      </TouchableOpacity>
+      {!isDesktop && (
+        <TouchableOpacity style={styles.handle} onPress={onToggleExpand} activeOpacity={0.6}>
+          <View style={styles.handleBar} />
+          <Text style={styles.handleLabel}>
+            {expanded ? 'Collapse' : 'View Draft & Portal Preview'}
+          </Text>
+        </TouchableOpacity>
+      )}
 
       {/* Tab bar */}
       <View style={styles.tabBar}>
@@ -336,6 +346,15 @@ const styles = StyleSheet.create({
   containerExpanded: {
     maxHeight: '70%' as unknown as number,
     flex: 1,
+  },
+  containerDesktop: {
+    flex: 1,
+    maxHeight: undefined,
+    borderRadius: SIZES.radius.xl,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    paddingTop: SIZES.md,
+    ...SHADOWS.md,
   },
   handle: {
     alignItems: 'center',

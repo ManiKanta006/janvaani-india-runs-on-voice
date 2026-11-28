@@ -36,7 +36,7 @@ export const DEFAULT_STATE: JanVaaniState = {
   cleanedTranscript: '',
   formalDescription: '',
   citizenName: null,
-  gpsLocation: 'Banjara Hills, Ward 93, Hyderabad',
+  gpsLocation: 'Detecting location...',
   department: null,
   category: null,
   landmark: null,

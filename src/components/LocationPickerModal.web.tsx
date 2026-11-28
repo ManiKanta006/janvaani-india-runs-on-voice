@@ -123,16 +123,38 @@ export default function LocationPickerModal({
       setLatInput(coords.latitude.toFixed(5));
       setLngInput(coords.longitude.toFixed(5));
 
-      const geo = await Location.reverseGeocodeAsync(coords);
-      if (geo.length > 0) {
-        const g = geo[0];
-        const formatted = [g.name, g.street, g.district, g.city || g.region]
-          .filter(Boolean)
-          .join(', ');
-        if (formatted) {
-          setAddressInput(formatted);
+      let formatted = '';
+      try {
+        const geo = await Location.reverseGeocodeAsync(coords);
+        if (geo.length > 0) {
+          const g = geo[0];
+          formatted = [g.name, g.street, g.district, g.city || g.region]
+            .filter(Boolean)
+            .join(', ');
+        }
+      } catch {
+        // expo-location reverseGeocodeAsync is unavailable on web; fall through to Nominatim
+      }
+
+      if (!formatted) {
+        try {
+          const res = await fetch(
+            `https://nominatim.openstreetmap.org/reverse?format=json&lat=${coords.latitude}&lon=${coords.longitude}`
+          );
+          if (res.ok) {
+            const data = (await res.json()) as { display_name?: string };
+            if (data.display_name) {
+              formatted = data.display_name;
+            }
+          }
+        } catch {
+          // Ignore network error
         }
       }
+
+      setAddressInput(
+        formatted || `${coords.latitude.toFixed(5)}, ${coords.longitude.toFixed(5)}`
+      );
     } catch {
       // Keep existing coordinates on web fallback
     } finally {

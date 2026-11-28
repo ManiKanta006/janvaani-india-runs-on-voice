@@ -184,8 +184,17 @@ export async function transcribeWithSarvam(
 
   if (Platform.OS === 'web') {
     const audioRes = await fetch(audioUri);
-    const audioBlob = await audioRes.blob();
-    formData.append('file', audioBlob, 'recording.webm');
+    const rawBlob = await audioRes.blob();
+    const cleanMime = (rawBlob.type || 'audio/webm').split(';')[0].trim();
+    const ext = cleanMime.includes('mp4')
+      ? 'mp4'
+      : cleanMime.includes('ogg')
+        ? 'ogg'
+        : cleanMime.includes('wav')
+          ? 'wav'
+          : 'webm';
+    const cleanBlob = new Blob([rawBlob], { type: cleanMime });
+    formData.append('file', cleanBlob, `recording.${ext}`);
   } else {
     formData.append('file', new File(audioUri));
   }
