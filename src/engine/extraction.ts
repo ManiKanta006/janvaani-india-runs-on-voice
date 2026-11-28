@@ -40,31 +40,33 @@ const LOCALITY_CORRECTIONS: Record<string, string> = {
   'dwarka': 'Dwarka',
 };
 
-// ─── Department detection keywords ───────────────────────────────
-const DEPARTMENT_KEYWORDS: Record<string, string[]> = {
-  'Roads & Buildings': ['road', 'pothole', 'footpath', 'pavement', 'bridge', 'flyover', 'highway', 'sadak', 'rasta'],
-  'Electricity / DISCOM': ['electricity', 'light', 'pole', 'transformer', 'wire', 'bijli', 'current', 'power', 'meter', 'street light', 'streetlight'],
-  'Water Supply': ['water', 'pipe', 'pipeline', 'paani', 'supply', 'boring', 'tank', 'sewage', 'nala', 'drain'],
-  'Sanitation / SWM': ['garbage', 'waste', 'kachra', 'dustbin', 'sweeper', 'cleaning', 'kuda', 'dump', 'trash', 'sanitation'],
-  'Town Planning': ['building', 'construction', 'illegal', 'encroachment', 'demolition', 'plot', 'land', 'zoning'],
-  'Public Health': ['mosquito', 'dengue', 'malaria', 'disease', 'health', 'hospital', 'dispensary', 'clinic', 'stagnant'],
-  'Revenue': ['tax', 'property', 'khata', 'mutation', 'assessment', 'bill', 'cess'],
-  'Parks & Gardens': ['park', 'garden', 'tree', 'ped', 'green', 'playground'],
-};
-
-// ─── Category detection ──────────────────────────────────────────
-const CATEGORY_KEYWORDS: Record<string, string[]> = {
-  'Pothole / Road Damage': ['pothole', 'pot hole', 'hole', 'road damage', 'broken road', 'crater', 'gaddha'],
-  'Street Light Outage': ['street light', 'light not working', 'dark', 'no light', 'bijli nahi', 'light band', 'andhere'],
-  'Water Leakage': ['leak', 'leaking', 'water waste', 'pipe burst', 'paani beh', 'rishta'],
-  'Garbage Not Collected': ['garbage', 'kachra', 'not collected', 'pickup', 'waste pile', 'kuda'],
-  'Sewage Overflow': ['sewage', 'overflow', 'nala', 'gutter', 'drain', 'beh raha', 'badboo'],
-  'Illegal Construction': ['illegal', 'unauthorized', 'encroachment', 'kabza'],
-  'Water Supply Irregular': ['no water', 'water not coming', 'irregular', 'paani nahi', 'supply nahi'],
-  'Mosquito Menace': ['mosquito', 'mosquitoes', 'machhar', 'dengue', 'stagnant water'],
-  'Fallen Tree / Branch': ['tree', 'fallen', 'branch', 'ped gira', 'uprooted'],
-  'Open Manhole': ['manhole', 'open', 'cover', 'dangerous', 'man hole'],
-};
+// ─── Department & Category detection rules ───────────────────────
+const DEPT_CATEGORY_RULES: {
+  pattern: RegExp;
+  department: string;
+  category: string;
+}[] = [
+  {
+    pattern: /\b(pothole|road|footpath|manhole|gadha|gaddha)\b/i,
+    department: 'Roads & Pothole Repair Wing',
+    category: 'Damaged Road / Pothole',
+  },
+  {
+    pattern: /\b(streetlight|street\s+light|electric|wire|transformer|pole|power|current|bijli)\b/i,
+    department: 'Electrical & Street Lighting Wing',
+    category: 'Streetlight / Electrical Fault',
+  },
+  {
+    pattern: /\b(garbage|trash|waste|kachra|dump|sanitation|kuda)\b/i,
+    department: 'Solid Waste Management & Sanitation',
+    category: 'Uncollected Garbage / Sanitation',
+  },
+  {
+    pattern: /\b(water|pipe|leakage|sewage|drain|drainage|overflow|paani|nala)\b/i,
+    department: 'Water Supply & Sewerage Board',
+    category: 'Water Leakage / Drainage Overflow',
+  },
+];
 
 // ─── Language detection (simple heuristic) ──────────────────────
 const HINDI_WORDS = ['hai', 'ka', 'ki', 'ko', 'mein', 'se', 'ke', 'nahi', 'kya', 'yeh', 'woh', 'bhi', 'aur', 'par', 'ho', 'tha', 'hum', 'tum', 'kaise', 'kab', 'kahan', 'bahut', 'bohot'];
@@ -125,33 +127,28 @@ function cleanTranscript(raw: string): { cleaned: string; corrections: string[] 
 // ─── Extract name ────────────────────────────────────────────────
 function extractName(text: string): string | null {
   const patterns = [
-    /(?:my name is|i am|mera naam|naam hai|this is)\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+)*)/i,
-    /(?:myself|i'm)\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+)*)/i,
-    /(?:naaam|name)\s*[:—-]?\s*([A-Z][a-z]+(?:\s+[A-Z][a-z]+)*)/i,
+    /(?:my name is|mera naam|naa peru|nanna hesaru|en peyar|i am|naam hai|this is)\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+){0,2})/i,
+    /(?:myself|i'm)\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+){0,2})/i,
+    /(?:naaam|name)\s*[:—-]?\s*([A-Z][a-z]+(?:\s+[A-Z][a-z]+){0,2})/i,
   ];
 
   for (const p of patterns) {
     const m = text.match(p);
-    if (m) return m[1].trim();
+    if (m) {
+      return m[1]
+        .trim()
+        .replace(/\b\w/g, (ch) => ch.toUpperCase());
+    }
   }
   return null;
 }
 
 // ─── Extract duration ────────────────────────────────────────────
 function extractDuration(text: string): string | null {
-  const patterns = [
-    /(\d+)\s*(?:month|mahine|months)/i,
-    /(\d+)\s*(?:week|hafte|weeks)/i,
-    /(\d+)\s*(?:day|din|days)/i,
-    /(\d+)\s*(?:year|saal|years)/i,
-    /(?:since|from|last|past|pichle|se)\s+(\d+\s*(?:month|week|day|year|din|hafte|mahine|saal)s?)/i,
-  ];
-
-  for (const p of patterns) {
-    const m = text.match(p);
-    if (m) return m[0].trim();
-  }
-  return null;
+  const m = text.match(
+    /(\d+\s*(?:day|days|week|weeks|month|months|year|years)|several days|many days|chala days|bahut din)/i
+  );
+  return m ? m[1].trim() : null;
 }
 
 // ─── Extract pole/ref number ─────────────────────────────────────
@@ -171,60 +168,54 @@ function extractRefNumber(text: string): string | null {
 
 // ─── Extract landmark ────────────────────────────────────────────
 function extractLandmark(text: string): string | null {
-  const patterns = [
-    /(?:near|opposite|behind|beside|next to|in front of|pass|paas|saamne|peeche|ke paas)\s+(.{3,40}?)(?:\.|,|$)/i,
-    /(?:landmark)\s*[:.]?\s*(.{3,40}?)(?:\.|,|$)/i,
-  ];
-
-  for (const p of patterns) {
-    const m = text.match(p);
-    if (m) return m[1].trim();
-  }
-
-  // Check if any known locality appears
   const lower = text.toLowerCase();
-  for (const [, right] of Object.entries(LOCALITY_CORRECTIONS)) {
-    if (lower.includes(right.toLowerCase())) return right;
+  let matchedLocality: string | null = null;
+  for (const [key, right] of Object.entries(LOCALITY_CORRECTIONS)) {
+    if (lower.includes(key) || lower.includes(right.toLowerCase())) {
+      matchedLocality = right;
+      break;
+    }
   }
-  return null;
+
+  // Extract road/street segment if present next to locality (e.g., "Banjara Hills Road 12")
+  const roadMatch = text.match(
+    /([A-Za-z]+\s+[A-Za-z]+\s+road\s*(?:no\.?\s*)?\d+)/i
+  );
+  const nearMatch = text.match(
+    /\b(near|opp|opposite|behind|beside|next to|in front of)\s+([^.!?\n,]+)/i
+  );
+
+  if (roadMatch && nearMatch) {
+    const roadPart = matchedLocality
+      ? roadMatch[1].replace(new RegExp(matchedLocality, 'i'), matchedLocality)
+      : roadMatch[1].trim();
+    return `${roadPart.trim()} ${nearMatch[1].toLowerCase()} ${nearMatch[2].trim()}`;
+  }
+
+  const locationMatch = text.match(
+    /(?:at|in|near|opp|opposite|behind|road|nagar|colony|mall|circle|junction)\s+[^.!?\n]+/i
+  );
+  if (locationMatch) {
+    const rawLoc = locationMatch[0].trim();
+    if (matchedLocality && !rawLoc.toLowerCase().includes(matchedLocality.toLowerCase())) {
+      return `${matchedLocality}, ${rawLoc}`;
+    }
+    return rawLoc;
+  }
+
+  return matchedLocality;
 }
 
-// ─── Detect department ───────────────────────────────────────────
-function detectDepartment(text: string): string | null {
-  const lower = text.toLowerCase();
-  let best: string | null = null;
-  let bestScore = 0;
-
-  for (const [dept, keywords] of Object.entries(DEPARTMENT_KEYWORDS)) {
-    let score = 0;
-    for (const kw of keywords) {
-      if (lower.includes(kw)) score++;
-    }
-    if (score > bestScore) {
-      bestScore = score;
-      best = dept;
+// ─── Detect department & category ────────────────────────────────
+function detectDepartmentAndCategory(
+  text: string
+): { department: string | null; category: string | null } {
+  for (const rule of DEPT_CATEGORY_RULES) {
+    if (rule.pattern.test(text)) {
+      return { department: rule.department, category: rule.category };
     }
   }
-  return best;
-}
-
-// ─── Detect category ────────────────────────────────────────────
-function detectCategory(text: string): string | null {
-  const lower = text.toLowerCase();
-  let best: string | null = null;
-  let bestScore = 0;
-
-  for (const [cat, keywords] of Object.entries(CATEGORY_KEYWORDS)) {
-    let score = 0;
-    for (const kw of keywords) {
-      if (lower.includes(kw)) score++;
-    }
-    if (score > bestScore) {
-      bestScore = score;
-      best = cat;
-    }
-  }
-  return best;
+  return { department: null, category: null };
 }
 
 // ─── Compute confidence score ────────────────────────────────────
@@ -250,37 +241,22 @@ export function computeMissing(state: JanVaaniState): string[] {
 }
 
 // ─── Build clean English summary for offline fallback ────────────
-function buildOfflineEnglishSummary(state: JanVaaniState, cleanedAscii: string): string {
-  const parts: string[] = [];
-  if (state.category) {
-    parts.push(`Issue: ${state.category}`);
-  } else if (state.department) {
-    parts.push(`Department: ${state.department}`);
-  }
-  if (state.landmark) {
-    parts.push(`at ${state.landmark}`);
-  }
-  if (state.duration) {
-    parts.push(`for ${state.duration}`);
+function buildOfflineEnglishSummary(state: JanVaaniState): string {
+  const issueLabel = state.category
+    ? state.category.toLowerCase()
+    : state.department
+      ? `${state.department} civic`
+      : 'civic';
+
+  const locationClause = state.landmark ? ` at ${state.landmark}` : '';
+  const durationClause = state.duration ? `, persisting for ${state.duration}` : '';
+  const citizenClause = state.citizenName ? ` Reported by ${state.citizenName}.` : '';
+
+  if (state.category || state.department || state.landmark || state.duration) {
+    return `A severe ${issueLabel} issue has been reported${locationClause}${durationClause} and is posing a safety hazard to commuters. Immediate inspection and repair are requested.${citizenClause}`;
   }
 
-  let summary = parts.join(' ');
-  if (state.citizenName) {
-    summary = summary
-      ? `${summary}. Citizen: ${state.citizenName}`
-      : `Citizen: ${state.citizenName}`;
-  }
-
-  if (summary) {
-    return summary.endsWith('.') ? summary : `${summary}.`;
-  }
-
-  // Only keep cleaned text directly if it is ASCII English; never copy raw regional script
-  const hasNonAscii = /[^\x20-\x7E\r\n\t]/.test(cleanedAscii);
-  if (!hasNonAscii && cleanedAscii.trim()) {
-    return cleanedAscii.trim();
-  }
-  return 'Civic issue reported via voice input (offline summary pending details).';
+  return 'A civic grievance has been reported via voice input and is pending further details. Immediate inspection and appropriate action are requested.';
 }
 
 // ═════════════════════════════════════════════════════════════════
@@ -290,12 +266,12 @@ export function extractFromTranscript(
   rawText: string,
   currentState: JanVaaniState
 ): JanVaaniState {
-  const { cleaned, corrections } = cleanTranscript(rawText);
+  const { corrections } = cleanTranscript(rawText);
   const lang = detectLanguage(rawText);
 
   const newState: JanVaaniState = {
     ...currentState,
-    rawTranscript: (currentState.rawTranscript ? currentState.rawTranscript + ' ' : '') + rawText,
+    rawTranscript: (currentState.rawTranscript ? currentState.rawTranscript + '\n' : '') + rawText.trim(),
     cleanedTranscript: currentState.cleanedTranscript,
     detectedLanguage: lang,
     highlightedCorrections: [...currentState.highlightedCorrections, ...corrections],
@@ -305,11 +281,11 @@ export function extractFromTranscript(
   const name = extractName(rawText);
   if (name && !newState.citizenName) newState.citizenName = name;
 
-  const dept = detectDepartment(rawText);
-  if (dept) newState.department = dept;
-
-  const cat = detectCategory(rawText);
-  if (cat) newState.category = cat;
+  const { department: dept, category: cat } = detectDepartmentAndCategory(rawText);
+  if (dept && (!newState.department || dept !== 'General Municipal Administration')) {
+    newState.department = dept;
+  }
+  if (cat && !newState.category) newState.category = cat;
 
   const lm = extractLandmark(rawText);
   if (lm && !newState.landmark) newState.landmark = lm;
@@ -320,7 +296,7 @@ export function extractFromTranscript(
   const ref = extractRefNumber(rawText);
   if (ref && !newState.poleOrRefNumber) newState.poleOrRefNumber = ref;
 
-  newState.cleanedTranscript = buildOfflineEnglishSummary(newState, cleaned);
+  newState.cleanedTranscript = buildOfflineEnglishSummary(newState);
   newState.formalDescription = newState.cleanedTranscript;
 
   // Recompute derived fields

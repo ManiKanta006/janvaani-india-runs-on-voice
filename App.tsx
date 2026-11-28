@@ -29,7 +29,12 @@ import * as Haptics from 'expo-haptics';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { JanVaaniState, DEFAULT_STATE, DemoScenario, SupportedLanguageCode } from './src/types';
-import { extractFromTranscript, getNextQuestion } from './src/engine/extraction';
+import {
+  computeConfidence,
+  computeMissing,
+  extractFromTranscript,
+  getNextQuestion,
+} from './src/engine/extraction';
 import {
   generateGrievanceLetterHtml,
   generateRtiApplicationHtml,
@@ -69,6 +74,32 @@ const VALID_LANGUAGE_CODES: SupportedLanguageCode[] = [
   'unknown',
 ];
 
+function mergeMultiTurnText(prevText?: string | null, nextText?: string | null): string {
+  const prev = (prevText ?? '').trim();
+  const next = (nextText ?? '').trim();
+  if (!prev) return next;
+  if (!next) return prev;
+
+  const nextLower = next.toLowerCase();
+  if (nextLower.includes(prev.toLowerCase())) {
+    return next;
+  }
+
+  const prevKeywords = prev
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((w) => w.length >= 4);
+
+  if (prevKeywords.length > 0) {
+    const overlapCount = prevKeywords.filter((kw) => nextLower.includes(kw)).length;
+    if (overlapCount / prevKeywords.length >= 0.35 && next.length >= prev.length) {
+      return next;
+    }
+  }
+
+  return `${prev} ${next}`;
+}
+
 export default function App() {
   // ─── State ────────────────────────────────────────────────────
   const [state, setState] = useState<JanVaaniState>({ ...DEFAULT_STATE });
@@ -86,6 +117,10 @@ export default function App() {
   const [languageModalVisible, setLanguageModalVisible] = useState(false);
   const [hasSavedLanguage, setHasSavedLanguage] = useState(false);
   const scrollRef = useRef<ScrollView | null>(null);
+  const stateRef = useRef<JanVaaniState>(state);
+  useEffect(() => {
+    stateRef.current = state;
+  }, [state]);
   const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const isRecordingActiveRef = useRef(false);
   const recordingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -388,7 +423,9 @@ export default function App() {
 
   // ─── Shared transcript processor (Sarvam 105B + offline fallback) ─
   const processTranscript = useCallback(
-    async (transcript: string, baseState: JanVaaniState, detectedLanguageCode?: string) => {
+    async (transcript: string, overrideBaseState?: JanVaaniState, detectedLanguageCode?: string) => {
+      const current = overrideBaseState ?? stateRef.current;
+
       const isCameraCommand =
         /\b(take\s+(?:a\s+)?photo|capture\s+(?:a\s+)?photo|click\s+(?:a\s+)?photo|photo\s+khicho|photo\s+kheencho|photo\s+lo|open\s+camera)\b/i.test(
           transcript
@@ -403,17 +440,40 @@ export default function App() {
       const lockedOrDetectedCode =
         preferredLanguageCode !== 'unknown'
           ? preferredLanguageCode
-          : detectedLanguageCode || baseState.detectedLanguageCode || 'en-IN';
+          : detectedLanguageCode || current.detectedLanguageCode || 'en-IN';
 
       if (getSarvamApiKey()) {
         try {
-          const nlu = await analyzeWithSarvamNLU(transcript, baseState, lockedOrDetectedCode);
-          // Ensure cleaned fields are never empty – fall back to raw transcript if LLM omitted them
-          const updatedState = {
-            ...nlu.nextState,
-            cleanedTranscript: nlu.cleanedEnglishText?.trim() || transcript.trim(),
-            formalDescription: nlu.cleanedEnglishText?.trim() || nlu.nextState.formalDescription || transcript.trim(),
+          const nlu = await analyzeWithSarvamNLU(transcript, current, lockedOrDetectedCode);
+          console.log('[MultiTurn] prev:', current.landmark, current.department, 'new:', nlu.nextState);
+          const nluState = nlu.nextState;
+          const mergedCleaned = mergeMultiTurnText(
+            current.cleanedTranscript,
+            nlu.cleanedEnglishText?.trim() || transcript.trim()
+          );
+          const mergedFormal = mergeMultiTurnText(
+            current.formalDescription,
+            nluState.formalDescription?.trim() || nlu.cleanedEnglishText?.trim() || transcript.trim()
+          );
+          const updatedState: JanVaaniState = {
+            ...nluState,
+            citizenName: nluState.citizenName?.trim() || current.citizenName,
+            department:
+              nluState.department && nluState.department !== 'General Municipal Administration'
+                ? nluState.department
+                : current.department || nluState.department,
+            category: nluState.category?.trim() || current.category,
+            landmark: nluState.landmark?.trim() || current.landmark,
+            duration: nluState.duration?.trim() || current.duration,
+            rawTranscript: current.rawTranscript
+              ? `${current.rawTranscript}\n${transcript.trim()}`
+              : transcript.trim(),
+            cleanedTranscript: mergedCleaned,
+            formalDescription: mergedFormal,
           };
+          updatedState.missingFields = computeMissing(updatedState);
+          updatedState.confidenceScore = computeConfidence(updatedState);
+          stateRef.current = updatedState;
           setState(updatedState);
 
           const hasDistinctSubtitle =
@@ -448,11 +508,12 @@ export default function App() {
         }
       }
 
-      const fallbackState = extractFromTranscript(transcript, baseState);
+      const fallbackState = extractFromTranscript(transcript, current);
       if (preferredLanguageCode !== 'unknown' || detectedLanguageCode) {
         fallbackState.detectedLanguageCode = lockedOrDetectedCode;
         fallbackState.detectedLanguage = formatSarvamLanguageBadge(lockedOrDetectedCode);
       }
+      stateRef.current = fallbackState;
       setState(fallbackState);
 
       const nextQ = getNextQuestion(fallbackState);
@@ -479,9 +540,9 @@ export default function App() {
 
       const trimmed = text.trim();
       setInputText('');
-      void processTranscript(trimmed, state);
+      void processTranscript(trimmed);
     },
-    [state, processTranscript]
+    [processTranscript]
   );
 
   // ─── Stop recording & run Sarvam STT -> NLU -> TTS ─────────────
@@ -534,7 +595,7 @@ export default function App() {
         return;
       }
 
-      await processTranscript(stt.transcript, state, stt.language_code);
+      await processTranscript(stt.transcript, undefined, stt.language_code);
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err);
       console.error('[JanVaani] Voice processing error:', reason);
@@ -547,7 +608,7 @@ export default function App() {
     } finally {
       setIsProcessing(false);
     }
-  }, [audioRecorder, preferredLanguageCode, state, processTranscript, speakMessage]);
+  }, [audioRecorder, preferredLanguageCode, processTranscript, speakMessage]);
 
   // ─── Mic press (expo-audio + Sarvam Saaras v4) ─────────────────
   const handleMicPress = useCallback(async () => {
@@ -648,6 +709,43 @@ export default function App() {
       return newState;
     });
   }, [preferredLanguageCode, speakMessage]);
+
+  // ─── New Complaint (clear/reset current draft) ─────────────────
+  const handleNewComplaint = useCallback(() => {
+    try {
+      Speech.stop();
+    } catch {}
+    if (playerRef.current) {
+      try {
+        playerRef.current.remove();
+      } catch {}
+      playerRef.current = null;
+    }
+
+    setInputText('');
+    setPanelExpanded(false);
+
+    setState((prev) => {
+      const greeting = getLocalizedWelcomeGreeting(preferredLanguageCode, prev.intent);
+      const displayMsg = greeting.englishSubtitle
+        ? `${greeting.nativeText}\n\n${greeting.englishSubtitle}`
+        : greeting.nativeText;
+
+      setAssistantMsg(displayMsg);
+      lastTtsRef.current = {
+        text: greeting.nativeText,
+        languageCode: greeting.ttsLanguageCode,
+      };
+
+      return {
+        ...DEFAULT_STATE,
+        intent: prev.intent,
+        gpsLocation: prev.gpsLocation,
+        detectedLanguage: formatSarvamLanguageBadge(preferredLanguageCode),
+        detectedLanguageCode: preferredLanguageCode === 'unknown' ? 'en-IN' : preferredLanguageCode,
+      };
+    });
+  }, [preferredLanguageCode]);
 
   // ─── Demo scenario ────────────────────────────────────────────
   const handleDemoSelect = useCallback(
@@ -786,6 +884,7 @@ export default function App() {
             rawText={state.rawTranscript}
             cleanedText={state.cleanedTranscript}
             corrections={state.highlightedCorrections}
+            onReset={handleNewComplaint}
           />
         </ScrollView>
 

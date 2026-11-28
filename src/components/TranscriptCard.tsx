@@ -1,19 +1,40 @@
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { RotateCcw } from 'lucide-react-native';
 import { COLORS, SIZES, SHADOWS } from '../theme/tokens';
 
 interface TranscriptCardProps {
   rawText: string;
   cleanedText: string;
   corrections: string[];
+  onReset?: () => void;
 }
 
-export default function TranscriptCard({ rawText, cleanedText, corrections }: TranscriptCardProps) {
+export default function TranscriptCard({
+  rawText,
+  cleanedText,
+  corrections,
+  onReset,
+}: TranscriptCardProps) {
   if (!rawText) return null;
 
   return (
     <View style={styles.container}>
-      <Text style={styles.sectionLabel}>📝 Live Transcript</Text>
+      <View style={styles.headerRow}>
+        <Text style={styles.sectionLabel}>📝 Live Transcript</Text>
+        {onReset && (
+          <TouchableOpacity
+            style={styles.resetBtn}
+            onPress={onReset}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            activeOpacity={0.75}
+            accessibilityLabel="New Complaint"
+          >
+            <RotateCcw size={12} color={COLORS.primary} />
+            <Text style={styles.resetBtnText}>New</Text>
+          </TouchableOpacity>
+        )}
+      </View>
 
       <View style={styles.row}>
         <View style={styles.col}>
@@ -51,11 +72,32 @@ const styles = StyleSheet.create({
     borderColor: COLORS.borderLight,
     ...SHADOWS.sm,
   },
+  headerRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: SIZES.sm,
+  },
   sectionLabel: {
     fontSize: SIZES.font.sm,
     fontWeight: '700',
     color: COLORS.text,
-    marginBottom: SIZES.sm,
+  },
+  resetBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: COLORS.primaryLight,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: SIZES.radius.full,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  resetBtnText: {
+    fontSize: SIZES.font.xs,
+    fontWeight: '600',
+    color: COLORS.primary,
   },
   row: {
     flexDirection: 'row',

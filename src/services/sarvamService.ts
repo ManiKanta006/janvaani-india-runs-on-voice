@@ -298,93 +298,69 @@ export async function analyzeWithSarvamNLU(
   currentState: JanVaaniState,
   detectedLanguageCode: string
 ): Promise<SarvamNluResult> {
-  const apiKey = getSarvamApiKey();
-  if (!apiKey) {
-    throw new Error('EXPO_PUBLIC_SARVAM_API_KEY is not configured');
-  }
+  try {
+    const apiKey = getSarvamApiKey();
+    if (!apiKey) {
+      throw new Error('EXPO_PUBLIC_SARVAM_API_KEY is not configured');
+    }
 
-  const targetScript = getLanguageScriptInstruction(detectedLanguageCode);
-  const modeLabel =
-    currentState.intent === 'RTI'
-      ? 'RTI Application under Section 6(1) of the RTI Act, 2005'
-      : 'Formal Municipal Civic Grievance';
+    const targetScript = getLanguageScriptInstruction(detectedLanguageCode);
+    const modeLabel =
+      currentState.intent === 'RTI'
+        ? 'RTI Application under Section 6(1) of the RTI Act, 2005'
+        : 'Formal Municipal Civic Grievance';
 
-  const systemPrompt = `You are JanVaani, an expert Indian civic-legal voice assistant.
-Analyze the user's speech transcript (which may be Hindi, Telugu, Kannada, Tamil, or code-mixed Indian English) together with the current form state and return ONLY a strict, valid JSON object.
+    const systemPrompt = `You are JanVaani, an Indian civic-legal voice assistant.
+Think briefly in under 150 words and immediately output the final JSON object.
 
-Critical Rules:
-1. "cleaned_english_text" MUST be 100% in fluent, clean English — NEVER copy Devanagari, Telugu, Kannada, Tamil, or untranslated Hinglish/Tenglish into "cleaned_english_text". Strip Indian speech fillers ("arre", "bhaiya", "matlab", "actually", "yaar", "basically"), resolve mid-sentence self-corrections (e.g., "Road 12, sorry Road 14" -> "Road No. 14"), and fix contextual civic ASR errors (e.g., "street number band hai" -> "streetlight is not working").
-2. Map "department" to one of:
-   - "Electrical & Street Lighting Wing"
-   - "Roads & Engineering Maintenance Wing"
-   - "Solid Waste & Sanitation Wing"
-   - "Water Supply & Sewerage Board"
-   - "General Municipal Administration"
-   (or null if truly unknown).
-3. Normalize "landmark" and "duration" into clean English (e.g., "Near Transformer, Banjara Hills Road No. 14", "3 weeks").
-4. Preserve already-filled fields from currentState unless the user explicitly corrects them.
-5. Write "formal_description": a 2-3 sentence formal English problem statement suitable for a ${modeLabel} portal and letter.
-6. Write "spoken_reply_native": a natural 1-2 sentence conversational response ALWAYS in ${targetScript} (matching ${detectedLanguageCode}), asking for the next missing detail (citizen_name, department, category, landmark, duration) or confirming readiness.
-7. Write "spoken_reply_english": an accurate English translation of "spoken_reply_native" for UI display.
-8. Set "trigger_camera": true if the user asked to take/click/capture a photo (e.g., "photo खींचो", "take photo", "open camera"), else false.
-9. Set "trigger_submit": true if the user asked to submit/generate/export the complaint or PDF (e.g., "submit कर दो", "generate PDF", "file complaint"), else false.
+Rules:
+1. "cleaned_english_text": 100% fluent English translation of the user's speech (never regional script or Hinglish/Tenglish). Strip fillers ("arre", "bhaiya", "matlab", "yaar") and resolve self-corrections.
+2. "department": one of "Electrical & Street Lighting Wing", "Roads & Pothole Repair Wing", "Roads & Engineering Maintenance Wing", "Solid Waste Management & Sanitation", "Water Supply & Sewerage Board", "General Municipal Administration", or null.
+3. "landmark" & "duration": concise normalized English.
+4. Multi-turn: preserve all non-null fields from currentState unless explicitly corrected in newTranscript; return null for fields neither in newTranscript nor currentState.
+5. "formal_description": 2-3 sentence formal third-person English problem statement for a ${modeLabel} (no "My name is..."), combining currentState issue details with newTranscript details.
+6. "spoken_reply_native": 1-2 sentence reply in ${targetScript} (${detectedLanguageCode}) asking for the next missing detail or confirming readiness.
+7. "spoken_reply_english": English translation of "spoken_reply_native".
+8. "trigger_camera": true only if user asked to take/capture a photo or open camera; "trigger_submit": true only if user asked to submit/generate/export PDF.
 
-Return ONLY a JSON object with these exact keys:
+Return ONLY valid JSON:
 {
   "cleaned_english_text": "string",
   "intent": "GRIEVANCE" | "RTI",
   "citizen_name": "string or null",
-  "department": "Electrical & Street Lighting Wing | Roads & Engineering Maintenance Wing | Solid Waste & Sanitation Wing | Water Supply & Sewerage Board | General Municipal Administration",
-  "category": "short issue title in English, e.g., Non-functional Streetlight",
-  "landmark": "normalized English landmark, e.g., Near Transformer, Banjara Hills Road No. 14",
-  "duration": "normalized English duration, e.g., 3 weeks",
-  "formal_description": "2-3 sentence formal English problem statement for the portal and letter",
-  "spoken_reply_native": "Natural 1-2 sentence conversational response written in the user's selected regional language script for TTS playback",
-  "spoken_reply_english": "English translation of spoken_reply_native for UI display",
+  "department": "string or null",
+  "category": "short English issue title or null",
+  "landmark": "string or null",
+  "duration": "string or null",
+  "formal_description": "string",
+  "spoken_reply_native": "string",
+  "spoken_reply_english": "string",
   "trigger_camera": boolean,
   "trigger_submit": boolean
 }`;
 
-  const userPrompt = JSON.stringify({
-    intent: currentState.intent,
-    detectedLanguageCode,
-    currentState: {
-      citizen_name: currentState.citizenName,
-      gpsLocation: currentState.gpsLocation,
-      department: currentState.department,
-      category: currentState.category,
-      landmark: currentState.landmark,
-      duration: currentState.duration,
-      formal_description: currentState.formalDescription || currentState.cleanedTranscript,
-    },
-    newTranscript: transcript,
-  });
+    const userPrompt = JSON.stringify({
+      intent: currentState.intent,
+      detectedLanguageCode,
+      currentState: {
+        citizen_name: currentState.citizenName,
+        gpsLocation: currentState.gpsLocation,
+        department: currentState.department,
+        category: currentState.category,
+        landmark: currentState.landmark,
+        duration: currentState.duration,
+        cleaned_transcript: currentState.cleanedTranscript,
+        formal_description: currentState.formalDescription || currentState.cleanedTranscript,
+      },
+      newTranscript: transcript,
+    });
 
-  const messages = [
-    { role: 'system', content: systemPrompt },
-    { role: 'user', content: userPrompt },
-  ];
+    const messages = [
+      { role: 'system', content: systemPrompt },
+      { role: 'user', content: userPrompt },
+    ];
 
-  let response = await fetch(`${SARVAM_BASE_URL}/v1/chat/completions`, {
-    method: 'POST',
-    headers: {
-      'api-subscription-key': apiKey,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      model: 'sarvam-105b',
-      messages,
-      response_format: { type: 'json_object' },
-      temperature: 0.1,
-      max_tokens: 1500,
-    }),
-  });
-
-  // Some model configurations reject response_format; retry once without it if 400/422
-  if (response.status === 400 || response.status === 422) {
-    const firstErr = await response.text().catch(() => '');
-    console.warn(`[JanVaani] Sarvam NLU HTTP ${response.status} with response_format, retrying:`, firstErr);
-    response = await fetch(`${SARVAM_BASE_URL}/v1/chat/completions`, {
+    let response = await fetch(`${SARVAM_BASE_URL}/v1/chat/completions`, {
       method: 'POST',
       headers: {
         'api-subscription-key': apiKey,
@@ -393,92 +369,136 @@ Return ONLY a JSON object with these exact keys:
       body: JSON.stringify({
         model: 'sarvam-105b',
         messages,
+        reasoning_effort: 'low',
         temperature: 0.1,
-        max_tokens: 1500,
+        max_tokens: 8192,
       }),
     });
+
+    // Retry once without reasoning_effort if the endpoint rejects that parameter
+    if (response.status === 400 || response.status === 422) {
+      const firstErr = await response.text().catch(() => '');
+      console.warn(`[Sarvam NLU] HTTP ${response.status} with reasoning_effort, retrying:`, firstErr);
+      response = await fetch(`${SARVAM_BASE_URL}/v1/chat/completions`, {
+        method: 'POST',
+        headers: {
+          'api-subscription-key': apiKey,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          model: 'sarvam-105b',
+          messages,
+          temperature: 0.1,
+          max_tokens: 8192,
+        }),
+      });
+    }
+
+    if (!response.ok) {
+      const errText = await response.text().catch(() => '');
+      console.warn(`[Sarvam NLU] HTTP status: ${response.status}, body:`, errText);
+      throw new Error(`Sarvam NLU failed (${response.status}): ${errText}`);
+    }
+
+    const data = await response.json();
+    const choice = data?.choices?.[0];
+    const primaryContent =
+      typeof choice?.message?.content === 'string' ? choice.message.content.trim() : '';
+    const reasoningContent =
+      typeof choice?.message?.reasoning_content === 'string'
+        ? choice.message.reasoning_content
+        : '';
+
+    let parsed: SarvamLlmPayload;
+    if (primaryContent) {
+      try {
+        parsed = parseLlmJsonPayload(primaryContent);
+      } catch (parseErr) {
+        console.warn('[Sarvam NLU] JSON parse error:', parseErr, 'Raw content:', primaryContent);
+        throw parseErr;
+      }
+    } else if (reasoningContent && /\{[\s\S]*\}/.test(reasoningContent)) {
+      console.warn('[Sarvam NLU] message.content empty; rescuing JSON from reasoning_content');
+      try {
+        parsed = parseLlmJsonPayload(reasoningContent);
+      } catch (parseErr) {
+        console.warn('[Sarvam NLU] reasoning_content JSON parse error:', parseErr);
+        throw parseErr;
+      }
+    } else {
+      console.warn('[Sarvam NLU] returned empty content:', JSON.stringify(data));
+      throw new Error('Sarvam NLU returned empty content');
+    }
+
+    const cleanedEnglishText =
+      cleanNullableField(parsed.cleaned_english_text) ||
+      cleanNullableField(parsed.formal_description) ||
+      transcript.trim();
+
+    const formalDescription =
+      cleanNullableField(parsed.formal_description) ||
+      cleanedEnglishText ||
+      currentState.formalDescription ||
+      '';
+
+    const resolvedIntent: 'GRIEVANCE' | 'RTI' =
+      parsed.intent === 'RTI' || parsed.intent === 'GRIEVANCE'
+        ? parsed.intent
+        : currentState.intent;
+
+    const newCorrections = Array.isArray(parsed.highlighted_corrections)
+      ? parsed.highlighted_corrections.filter(
+          (c): c is string => typeof c === 'string' && c.trim().length > 0
+        )
+      : [];
+
+    const parsedDept = cleanNullableField(parsed.department);
+    const mergedDepartment =
+      parsedDept && parsedDept !== 'General Municipal Administration'
+        ? parsedDept
+        : currentState.department || parsedDept;
+
+    const nextState: JanVaaniState = {
+      ...currentState,
+      intent: resolvedIntent,
+      detectedLanguageCode,
+      detectedLanguage: formatSarvamLanguageBadge(detectedLanguageCode),
+      rawTranscript: currentState.rawTranscript
+        ? `${currentState.rawTranscript}\n${transcript.trim()}`
+        : transcript.trim(),
+      cleanedTranscript: cleanedEnglishText,
+      formalDescription,
+      citizenName: cleanNullableField(parsed.citizen_name) ?? currentState.citizenName,
+      department: mergedDepartment,
+      category: cleanNullableField(parsed.category) ?? currentState.category,
+      landmark: cleanNullableField(parsed.landmark) ?? currentState.landmark,
+      duration: cleanNullableField(parsed.duration) ?? currentState.duration,
+      highlightedCorrections: Array.from(
+        new Set([...currentState.highlightedCorrections, ...newCorrections])
+      ),
+    };
+
+    nextState.missingFields = computeMissing(nextState);
+    nextState.confidenceScore = computeConfidence(nextState);
+
+    const englishSubtitle =
+      cleanNullableField(parsed.spoken_reply_english) ||
+      'Details updated. Please review the draft or continue speaking.';
+    const nativeScriptReply =
+      cleanNullableField(parsed.spoken_reply_native) || englishSubtitle;
+
+    return {
+      nextState,
+      cleanedEnglishText,
+      nativeScriptReply,
+      englishSubtitle,
+      triggerCamera: Boolean(parsed.trigger_camera),
+      triggerSubmit: Boolean(parsed.trigger_submit),
+    };
+  } catch (err) {
+    console.error('[Sarvam NLU Error]:', err);
+    throw err;
   }
-
-  if (!response.ok) {
-    const errText = await response.text().catch(() => '');
-    console.warn(`[JanVaani] Sarvam NLU HTTP error (${response.status}):`, errText);
-    throw new Error(`Sarvam NLU failed (${response.status}): ${errText}`);
-  }
-
-  const data = await response.json();
-  const content = data?.choices?.[0]?.message?.content;
-  if (!content) {
-    console.warn('[JanVaani] Sarvam NLU returned empty content:', JSON.stringify(data));
-    throw new Error('Sarvam NLU returned empty content');
-  }
-
-  let parsed: SarvamLlmPayload;
-  try {
-    parsed = parseLlmJsonPayload(content);
-  } catch (parseErr) {
-    console.warn('[JanVaani] Sarvam NLU JSON parse error:', parseErr, 'Raw content:', content);
-    throw parseErr;
-  }
-
-  const cleanedEnglishText =
-    cleanNullableField(parsed.cleaned_english_text) ||
-    cleanNullableField(parsed.formal_description) ||
-    transcript.trim();
-
-  const formalDescription =
-    cleanNullableField(parsed.formal_description) ||
-    cleanedEnglishText ||
-    currentState.formalDescription ||
-    '';
-
-  const resolvedIntent: 'GRIEVANCE' | 'RTI' =
-    parsed.intent === 'RTI' || parsed.intent === 'GRIEVANCE'
-      ? parsed.intent
-      : currentState.intent;
-
-  const newCorrections = Array.isArray(parsed.highlighted_corrections)
-    ? parsed.highlighted_corrections.filter(
-        (c): c is string => typeof c === 'string' && c.trim().length > 0
-      )
-    : [];
-
-  const nextState: JanVaaniState = {
-    ...currentState,
-    intent: resolvedIntent,
-    detectedLanguageCode,
-    detectedLanguage: formatSarvamLanguageBadge(detectedLanguageCode),
-    rawTranscript: currentState.rawTranscript
-      ? `${currentState.rawTranscript} ${transcript}`
-      : transcript,
-    cleanedTranscript: cleanedEnglishText,
-    formalDescription,
-    citizenName: cleanNullableField(parsed.citizen_name) ?? currentState.citizenName,
-    department: cleanNullableField(parsed.department) ?? currentState.department,
-    category: cleanNullableField(parsed.category) ?? currentState.category,
-    landmark: cleanNullableField(parsed.landmark) ?? currentState.landmark,
-    duration: cleanNullableField(parsed.duration) ?? currentState.duration,
-    highlightedCorrections: Array.from(
-      new Set([...currentState.highlightedCorrections, ...newCorrections])
-    ),
-  };
-
-  nextState.missingFields = computeMissing(nextState);
-  nextState.confidenceScore = computeConfidence(nextState);
-
-  const englishSubtitle =
-    cleanNullableField(parsed.spoken_reply_english) ||
-    'Details updated. Please review the draft or continue speaking.';
-  const nativeScriptReply =
-    cleanNullableField(parsed.spoken_reply_native) || englishSubtitle;
-
-  return {
-    nextState,
-    cleanedEnglishText,
-    nativeScriptReply,
-    englishSubtitle,
-    triggerCamera: Boolean(parsed.trigger_camera),
-    triggerSubmit: Boolean(parsed.trigger_submit),
-  };
 }
 
 /**
