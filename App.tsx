@@ -48,6 +48,7 @@ import {
 import { COLORS } from './src/theme/tokens';
 
 import Header from './src/components/Header';
+import SettingsModal from './src/components/SettingsModal';
 import AssistantBubble from './src/components/AssistantBubble';
 import MicButton from './src/components/MicButton';
 import WisprInput from './src/components/WisprInput';
@@ -58,6 +59,7 @@ import LanguageOnboardingModal from './src/components/LanguageOnboardingModal';
 import HelpModal from './src/components/HelpModal';
 
 const LANGUAGE_STORAGE_KEY = 'janvaani_preferred_language_v1';
+const TALKBACK_STORAGE_KEY = '@janvaani_talkback_enabled';
 const VALID_LANGUAGE_CODES: SupportedLanguageCode[] = [
   'te-IN',
   'hi-IN',
@@ -73,7 +75,9 @@ export default function App() {
   const [inputText, setInputText] = useState('');
   const [isListening, setIsListening] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
-  const [assistantMsg, setAssistantMsg] = useState(() => getNextQuestion(DEFAULT_STATE));
+  const [settingsVisible, setSettingsVisible] = useState(false);
+  const [talkBackEnabled, setTalkBackEnabled] = useState<boolean>(true);
+  const [assistantMsg, setAssistantMsg] = useState<string>(getNextQuestion(DEFAULT_STATE));
   const [panelExpanded, setPanelExpanded] = useState(false);
   const [demoVisible, setDemoVisible] = useState(false);
   const [helpVisible, setHelpVisible] = useState(false);
@@ -90,6 +94,20 @@ export default function App() {
     text: getNextQuestion(DEFAULT_STATE),
     languageCode: 'en-IN',
   });
+
+  // ─── Load persisted talk back setting ─────────────────────────
+  useEffect(() => {
+    (async () => {
+      try {
+        const saved = await AsyncStorage.getItem(TALKBACK_STORAGE_KEY);
+        if (saved !== null) {
+          setTalkBackEnabled(saved === 'true');
+        }
+      } catch {
+        // Ignore storage error and keep default true
+      }
+    })();
+  }, []);
 
   // ─── Location init ─────────────────────────────────────────────
   useEffect(() => {
@@ -167,45 +185,70 @@ export default function App() {
   }, [audioRecorder]);
 
   // ─── Speak the assistant message (Sarvam TTS + expo-speech fallback) ─
-  const speakMessage = useCallback(async (text: string, languageCode: string = 'en-IN') => {
-    if (!text.trim()) return;
-    lastTtsRef.current = { text, languageCode };
+  const speakMessage = useCallback(
+    async (text: string, languageCode: string = 'en-IN') => {
+      if (!text.trim()) return;
+      lastTtsRef.current = { text, languageCode };
 
-    try {
-      Speech.stop();
-    } catch {}
-
-    if (playerRef.current) {
-      try {
-        playerRef.current.remove();
-      } catch {}
-      playerRef.current = null;
-    }
-
-    const base64Audio = await synthesizeWithSarvamTTS(text, languageCode);
-    if (base64Audio) {
-      try {
-        await setAudioModeAsync({
-          allowsRecording: false,
-          playsInSilentMode: true,
-        });
-        const player = createAudioPlayer({ uri: `data:audio/wav;base64,${base64Audio}` });
-        playerRef.current = player;
-        player.play();
+      if (!talkBackEnabled) {
         return;
-      } catch {
-        // Fall back to expo-speech if audio playback fails
       }
-    }
 
-    try {
-      Speech.speak(text, {
-        language: languageCode || 'en-IN',
-        pitch: 1.0,
-        rate: 0.9,
-      });
-    } catch {
-      // TTS not available
+      try {
+        Speech.stop();
+      } catch {}
+
+      if (playerRef.current) {
+        try {
+          playerRef.current.remove();
+        } catch {}
+        playerRef.current = null;
+      }
+
+      const base64Audio = await synthesizeWithSarvamTTS(text, languageCode);
+      if (base64Audio) {
+        try {
+          await setAudioModeAsync({
+            allowsRecording: false,
+            playsInSilentMode: true,
+          });
+          const player = createAudioPlayer({ uri: `data:audio/wav;base64,${base64Audio}` });
+          playerRef.current = player;
+          player.play();
+          return;
+        } catch {
+          // Fall back to expo-speech if audio playback fails
+        }
+      }
+
+      try {
+        Speech.speak(text, {
+          language: languageCode || 'en-IN',
+          pitch: 1.0,
+          rate: 0.9,
+        });
+      } catch {
+        // TTS not available
+      }
+    },
+    [talkBackEnabled]
+  );
+
+  // ─── Toggle Voice Talk-Back & persist ─────────────────────────
+  const handleToggleTalkBack = useCallback((value: boolean) => {
+    setTalkBackEnabled(value);
+    AsyncStorage.setItem(TALKBACK_STORAGE_KEY, String(value)).catch(() => {});
+
+    if (!value) {
+      try {
+        Speech.stop();
+      } catch {}
+      if (playerRef.current) {
+        try {
+          playerRef.current.remove();
+        } catch {}
+        playerRef.current = null;
+      }
     }
   }, []);
 
@@ -650,8 +693,20 @@ export default function App() {
         onDemoPress={() => setDemoVisible(true)}
         onLanguagePress={() => setLanguageModalVisible(true)}
         onHelpPress={() => setHelpVisible(true)}
+        onSettingsPress={() => setSettingsVisible(true)}
       />
       <HelpModal visible={helpVisible} onClose={() => setHelpVisible(false)} />
+      <SettingsModal
+        visible={settingsVisible}
+        onClose={() => setSettingsVisible(false)}
+        talkBackEnabled={talkBackEnabled}
+        onToggleTalkBack={handleToggleTalkBack}
+        currentLanguage={state.detectedLanguage}
+        onLanguagePress={() => {
+          setSettingsVisible(false);
+          setLanguageModalVisible(true);
+        }}
+      />
 
       <KeyboardAvoidingView
         style={styles.body}

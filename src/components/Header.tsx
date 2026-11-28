@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
-import { MapPin, Globe, Zap, ChevronDown, HelpCircle } from 'lucide-react-native';
+import { MapPin, Globe, Zap, ChevronDown, HelpCircle, Settings } from 'lucide-react-native';
 import { COLORS, SIZES, SHADOWS } from '../theme/tokens';
 
 interface HeaderProps {
@@ -11,6 +11,7 @@ interface HeaderProps {
   onDemoPress: () => void;
   onLanguagePress: () => void;
   onHelpPress: () => void;
+  onSettingsPress: () => void;
 }
 
 export default function Header({
@@ -21,6 +22,7 @@ export default function Header({
   onDemoPress,
   onLanguagePress,
   onHelpPress,
+  onSettingsPress,
 }: HeaderProps) {
   const isRTI = intent === 'RTI';
 
@@ -34,6 +36,14 @@ export default function Header({
         </View>
         <View style={styles.actionGroup}>
           <TouchableOpacity
+            style={styles.settingsBtn}
+            onPress={onSettingsPress}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            accessibilityLabel="Settings"
+          >
+            <Settings size={14} color={COLORS.primary} />
+          </TouchableOpacity>
+          <TouchableOpacity
             style={styles.helpBtn}
             onPress={onHelpPress}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
@@ -41,8 +51,13 @@ export default function Header({
           >
             <HelpCircle size={14} color={COLORS.primary} />
           </TouchableOpacity>
-          <TouchableOpacity style={styles.demoBtn} onPress={onDemoPress} activeOpacity={0.7}>
-            <Zap size={14} color={COLORS.primary} />
+          <TouchableOpacity
+            style={styles.demoBtn}
+            onPress={onDemoPress}
+            activeOpacity={0.75}
+            accessibilityLabel="Demo scenarios"
+          >
+            <Zap size={13} color={COLORS.primary} />
             <Text style={styles.demoBtnText}>Demo</Text>
           </TouchableOpacity>
         </View>
@@ -126,10 +141,15 @@ const styles = StyleSheet.create({
   actionGroup: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: SIZES.sm,
+    gap: 6,
     flexShrink: 0,
   },
   helpBtn: {
+    backgroundColor: COLORS.surfaceAlt,
+    borderRadius: SIZES.radius.full,
+    padding: 6,
+  },
+  settingsBtn: {
     backgroundColor: COLORS.surfaceAlt,
     borderRadius: SIZES.radius.full,
     padding: 6,
